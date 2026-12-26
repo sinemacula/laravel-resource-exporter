@@ -352,7 +352,7 @@ Closures and `ExportFormat` instances also work when the config file is not cach
 ## Requirements
 
 - PHP ^8.3
-- Laravel ^12.0
+- Laravel ^13.2
 
 ## Testing
 

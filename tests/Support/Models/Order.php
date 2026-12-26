@@ -36,6 +36,8 @@ final class Order extends Model implements \Stringable
      * Render the order as its SKU, so a join() aggregate folds to the SKU list.
      *
      * @return string
+     *
+     * @phpstan-ignore sineMaculaLaravel.modelBehaviour
      */
     #[\Override]
     public function __toString(): string
