@@ -31,6 +31,8 @@ final class BenchmarkOrder extends Model implements \Stringable
      * Render an order for join aggregate benchmarks.
      *
      * @return string
+     *
+     * @phpstan-ignore sineMaculaLaravel.modelBehaviour
      */
     #[\Override]
     public function __toString(): string

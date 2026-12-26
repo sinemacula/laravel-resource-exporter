@@ -4,6 +4,8 @@ declare(strict_types = 1);
 
 namespace Tests\Support\Models;
 
+use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -23,17 +25,13 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $name
  * @property string|null $secret
  */
+#[Hidden(['secret'])]
+#[Table('users')]
 final class HiddenAttributeUser extends Model
 {
     /** @var bool Whether the model maintains timestamps */
     public $timestamps = false;
 
-    /** @var string|null The backing table */
-    protected $table = 'users';
-
     /** @var array<string> The guarded attributes */
     protected $guarded = [];
-
-    /** @var array<string> The attributes hidden from array/JSON output */
-    protected $hidden = ['secret'];
 }

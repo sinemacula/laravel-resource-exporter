@@ -12,13 +12,13 @@ calls the old facade driver methods, custom driver hooks, or published
 
 ### 1. Upgrade runtime requirements
 
-v3 targets Laravel 12 and PHP `^8.3`.
+v3 targets Laravel 13 and PHP `^8.3`.
 
 Update your application and deployment environment for the new package
 requirements:
 
 - PHP `^8.3`
-- Laravel `^12.0`
+- Laravel `^13.2`
 - `ext-filter`
 - `ext-xmlwriter`
 - `league/csv`
