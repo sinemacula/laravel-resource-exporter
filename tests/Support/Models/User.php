@@ -53,6 +53,8 @@ final class User extends Model
      * @param  \Illuminate\Database\Eloquent\Builder<\Tests\Support\Models\User>  $query
      * @param  int  $minimum
      * @return void
+     *
+     * @phpstan-ignore sineMaculaLaravel.modelBehaviour
      */
     public function scopeScoreAtLeast(Builder $query, int $minimum): void
     {
@@ -67,6 +69,8 @@ final class User extends Model
      *
      * @param  \Illuminate\Database\Eloquent\Builder<\Tests\Support\Models\User>  $query
      * @return void
+     *
+     * @phpstan-ignore sineMaculaLaravel.modelBehaviour
      */
     public function scopeHighScorers(Builder $query): void
     {

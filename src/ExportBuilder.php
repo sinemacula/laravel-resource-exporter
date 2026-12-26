@@ -483,8 +483,10 @@ final class ExportBuilder // phpcs:ignore SineMacula.Metrics.MaxMethodCount.TooM
         $request = $this->currentRequest();
         $source  = SourceFactory::for($this->subject, $this->chunkSize);
 
-        if ($abortAware) {
-            $source = new ConnectionAwareSource($source, $this->abortSignal ?? static fn (): bool => connection_aborted() === 1);
+        $aborted = $abortAware ? $this->abortSignal ?? static fn (): bool => connection_aborted() === 1 : null;
+
+        if ($aborted !== null) {
+            $source = new ConnectionAwareSource($source, $aborted);
         }
 
         if ($this->registry->isTabular($this->format)) {
@@ -521,7 +523,7 @@ final class ExportBuilder // phpcs:ignore SineMacula.Metrics.MaxMethodCount.TooM
             throw NoTabularRepresentation::forResource($this->format);
         }
 
-        $resolver = new HierarchicalRows($this->resourceClassOrNull());
+        $resolver = new HierarchicalRows($this->resourceClassOrNull(), $this->chunkSize, $aborted);
 
         $source = $source->withRelations($this->with);
 

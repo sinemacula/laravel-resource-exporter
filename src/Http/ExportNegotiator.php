@@ -18,6 +18,7 @@ use SineMacula\Exporter\Engine;
 use SineMacula\Exporter\Events\StreamExportFailed;
 use SineMacula\Exporter\Exceptions\NoTabularRepresentation;
 use SineMacula\Exporter\Export\ExportFilename;
+use SineMacula\Exporter\Export\HierarchicalRows;
 use SineMacula\Exporter\Schema\TabularSchema;
 use SineMacula\Exporter\Schema\WarningCollector;
 use SineMacula\Exporter\Sinks\StreamedResponseSink;
@@ -155,15 +156,7 @@ final readonly class ExportNegotiator
             return null;
         }
 
-        $class = $resource::class;
-
-        return $this->streamHierarchical(
-            new ResourceItemSource($resource),
-            fn (mixed $item): array => $this->resolveItem($class, $item, $request),
-            $writer,
-            $format,
-            $request,
-        );
+        return $this->streamResources(new ResourceItemSource($resource), $resource::class, $writer, $format, $request);
     }
 
     /**
@@ -210,13 +203,7 @@ final readonly class ExportNegotiator
             return null;
         }
 
-        return $this->streamHierarchical(
-            new ResourceCollectionSource($collection),
-            fn (mixed $item): array => $this->resolveItem($collects, $item, $request),
-            $writer,
-            $format,
-            $request,
-        );
+        return $this->streamResources(new ResourceCollectionSource($collection), $collects, $writer, $format, $request);
     }
 
     /**
@@ -301,29 +288,37 @@ final readonly class ExportNegotiator
         Request $request,
         ?\Closure $onComplete = null,
     ): StreamedResponse {
-        $sink = new StreamedResponseSink;
+        return $this->streamRows(fn (): iterable => $this->resolveRows($this->abortAware($source), $toArray), $writer, $format, $request, $onComplete);
+    }
 
-        return $sink->toResponse(
-            function (Sink $stream) use ($source, $toArray, $writer, $format, $request, $onComplete): void {
-                $rows = 0;
+    /**
+     * Stream a source's items, each resolved through the resource class, as a
+     * hierarchical download.
+     *
+     * A resource class that resolves its rows in batches is given up to the
+     * batch size at a time.
+     *
+     * @param  \SineMacula\Exporter\Contracts\Source  $source
+     * @param  class-string<\Illuminate\Http\Resources\Json\JsonResource>  $resourceClass
+     * @param  \SineMacula\Exporter\Contracts\HierarchicalWriter  $writer
+     * @param  string  $format
+     * @param  \Illuminate\Http\Request  $request
+     * @param  (\Closure(int): void)|null  $onComplete
+     * @param  int  $batchSize
+     * @return \Symfony\Component\HttpFoundation\StreamedResponse
+     */
+    public function streamResources(
+        Source $source,
+        string $resourceClass,
+        HierarchicalWriter $writer,
+        string $format,
+        Request $request,
+        ?\Closure $onComplete = null,
+        int $batchSize = HierarchicalRows::BATCH_SIZE,
+    ): StreamedResponse {
+        $rows = new HierarchicalRows($resourceClass, $batchSize, $this->abortSignal());
 
-                try {
-                    $writer->write($this->countedRows($this->resolveRows($this->abortAware($source), $toArray), $rows), $stream);
-                } catch (\Throwable $exception) {
-                    $this->failStream($format, $rows, $request, $exception);
-
-                    return;
-                }
-
-                $onComplete?->__invoke($rows);
-            },
-            200,
-            [
-                'Content-Type'        => $writer->mediaType() . '; charset=UTF-8',
-                'Content-Disposition' => $this->disposition(null, $format),
-                'Vary'                => 'Accept',
-            ],
-        );
+        return $this->streamRows(fn (): iterable => $rows->resolve($this->abortAware($source), $request), $writer, $format, $request, $onComplete);
     }
 
     /**
@@ -345,18 +340,38 @@ final readonly class ExportNegotiator
     }
 
     /**
-     * Resolve an underlying item to its hierarchical array via the resource.
+     * Stream resolved rows through a hierarchical writer as a download.
      *
-     * @param  class-string<\Illuminate\Http\Resources\Json\JsonResource>  $resourceClass
-     * @param  mixed  $item
+     * @param  \Closure(): iterable<int, array<array-key, mixed>>  $items
+     * @param  \SineMacula\Exporter\Contracts\HierarchicalWriter  $writer
+     * @param  string  $format
      * @param  \Illuminate\Http\Request  $request
-     * @return array<array-key, mixed>
+     * @param  (\Closure(int): void)|null  $onComplete
+     * @return \Symfony\Component\HttpFoundation\StreamedResponse
      */
-    private function resolveItem(string $resourceClass, mixed $item, Request $request): array
+    private function streamRows(\Closure $items, HierarchicalWriter $writer, string $format, Request $request, ?\Closure $onComplete): StreamedResponse
     {
-        $resource = $item instanceof JsonResource ? $item : new $resourceClass($item);
+        return (new StreamedResponseSink)->toResponse(
+            function (Sink $stream) use ($items, $writer, $format, $request, $onComplete): void {
+                $rows = 0;
 
-        return $resource->resolve($request);
+                try {
+                    $writer->write($this->countedRows($items(), $rows), $stream);
+                } catch (\Throwable $exception) {
+                    $this->failStream($format, $rows, $request, $exception);
+
+                    return;
+                }
+
+                $onComplete?->__invoke($rows);
+            },
+            200,
+            [
+                'Content-Type'        => $writer->mediaType() . '; charset=UTF-8',
+                'Content-Disposition' => $this->disposition(null, $format),
+                'Vary'                => 'Accept',
+            ],
+        );
     }
 
     /**
@@ -401,7 +416,17 @@ final readonly class ExportNegotiator
      */
     private function abortAware(Source $source): Source
     {
-        return new ConnectionAwareSource($source, $this->abortSignal ?? static fn (): bool => connection_aborted() === 1);
+        return new ConnectionAwareSource($source, $this->abortSignal());
+    }
+
+    /**
+     * Return the signal reporting whether the client has disconnected.
+     *
+     * @return \Closure(): bool
+     */
+    private function abortSignal(): \Closure
+    {
+        return $this->abortSignal ?? static fn (): bool => connection_aborted() === 1;
     }
 
     /**

@@ -18,6 +18,7 @@ use SineMacula\Exporter\ResourceExport;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Tests\Support\ExporterTestCase;
 use Tests\Support\Models\User;
+use Tests\Support\Resources\BatchedUserResource;
 use Tests\Support\Resources\PlainUserResource;
 use Tests\Support\Resources\UserResource;
 
@@ -206,6 +207,30 @@ final class ResourceExportTest extends ExporterTestCase
 
         self::assertCount(4000, $lines);
         self::assertLessThan(48 * 1024 * 1024, $delta, 'Streaming peak memory grew unexpectedly.');
+    }
+
+    /**
+     * It resolves a batching resource once per chunk, not once per row, on a
+     * full-query export.
+     *
+     * @return void
+     *
+     * @throws \Illuminate\Auth\Access\AuthorizationException
+     */
+    public function testHierarchicalExportResolvesRowsPerChunk(): void
+    {
+        BatchedUserResource::record();
+
+        $this->seedUsers(5);
+
+        $response = ResourceExport::forQuery(User::query(), BatchedUserResource::class)
+            ->chunk(2)
+            ->withoutAuthorization()
+            ->paginatedJsonOrStreamedExport(Request::create('/export', 'GET', ['format' => 'ndjson']));
+
+        self::assertInstanceOf(StreamedResponse::class, $response);
+        self::assertCount(5, $this->dataLines("header\n" . $this->streamToString($response)));
+        self::assertSame([2, 2, 1], array_map(count(...), BatchedUserResource::batches()));
     }
 
     /**

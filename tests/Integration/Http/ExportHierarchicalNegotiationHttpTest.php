@@ -20,6 +20,7 @@ use SineMacula\Exporter\Writers\NdjsonWriter;
 use SineMacula\Exporter\Writers\XmlWriter;
 use Tests\Support\ExporterTestCase;
 use Tests\Support\Models\User;
+use Tests\Support\Resources\BatchedUserResource;
 use Tests\Support\Resources\PlainUserResource;
 use Tests\Support\Resources\UserResource;
 
@@ -72,6 +73,25 @@ final class ExportHierarchicalNegotiationHttpTest extends ExporterTestCase
             . "</data>\n",
             $response->streamedContent(),
         );
+    }
+
+    /**
+     * It resolves a page of a batching resource in one call.
+     *
+     * @return void
+     */
+    public function testCollectionResolvesABatchingResourceTogether(): void
+    {
+        BatchedUserResource::record();
+
+        $this->seedUsers(3);
+
+        $response = $this->get('/batched', ['Accept' => 'application/x-ndjson']);
+
+        $response->assertOk();
+
+        self::assertSame("{\"id\":1}\n{\"id\":2}\n{\"id\":3}\n", $response->streamedContent());
+        self::assertSame([[1, 2, 3]], BatchedUserResource::batches());
     }
 
     /**
@@ -230,6 +250,7 @@ final class ExportHierarchicalNegotiationHttpTest extends ExporterTestCase
             return;
         }
 
+        $router->get('/batched', static fn (): mixed => BatchedUserResource::collection(User::query()->orderBy('id')->get())); // @phpstan-ignore staticMethod.dynamicCall
         $router->get('/users', static fn (): mixed => UserResource::collection(User::query()->orderBy('id')->get())); // @phpstan-ignore staticMethod.dynamicCall
         $router->get('/plain', static fn (): mixed => PlainUserResource::collection(User::query()->orderBy('id')->get())); // @phpstan-ignore staticMethod.dynamicCall
         $router->get('/plain-item', static fn (): mixed => new PlainUserResource(User::query()->orderBy('id')->firstOrFail())); // @phpstan-ignore staticMethod.dynamicCall
