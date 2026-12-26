@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.0](https://github.com/sinemacula/laravel-resource-exporter/compare/v3.1.2...v3.2.0) (2026-12-26)
+
+
+### Features
+
+* let a resource resolve hierarchical export rows in batches ([#123](https://github.com/sinemacula/laravel-resource-exporter/issues/123)) ([af88b3c](https://github.com/sinemacula/laravel-resource-exporter/commit/af88b3c8556df637ec7b27e700607ca6121ae446))
+
 ## [3.1.2](https://github.com/sinemacula/laravel-resource-exporter/compare/v3.1.1...v3.1.2) (2026-11-16)
 
 
