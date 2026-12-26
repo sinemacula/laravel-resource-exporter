@@ -29,6 +29,7 @@
         <exclude-pattern>src/Contracts/Exporter.php</exclude-pattern>
         <exclude-pattern>src/Contracts/ExportFactory.php</exclude-pattern>
         <exclude-pattern>src/Contracts/HierarchicalWriter.php</exclude-pattern>
+        <exclude-pattern>src/Contracts/ResolvesExportRowsInBatches.php</exclude-pattern>
         <exclude-pattern>src/Contracts/Source.php</exclude-pattern>
         <exclude-pattern>src/Engine.php</exclude-pattern>
         <exclude-pattern>src/ExportBuilder.php</exclude-pattern>

@@ -207,6 +207,33 @@ A column whose `->visible()` gate returns `false` is dropped entirely - from the
 so its value can never leak through any cell or aggregate path. The gate sees only the request (no row) and is evaluated
 once when the schema is built.
 
+### Resolving rows in batches
+
+The hierarchical formats resolve one resource at a time. A resource that can load data for many records in one call,
+such as from another API, implements `ResolvesExportRowsInBatches` and is given a chunk of resources instead:
+
+```php
+use SineMacula\Exporter\Contracts\ResolvesExportRowsInBatches;
+
+class UserResource extends JsonResource implements ResolvesExportRowsInBatches
+{
+    public static function resolveExportRows(array $resources, Request $request): array
+    {
+        $presence = app(Presence::class)->forUsers(array_map(fn (self $resource) => $resource->resource, $resources));
+
+        return array_map(
+            fn (self $resource) => [...$resource->resolve($request), 'presence' => $presence[$resource->id] ?? null],
+            $resources,
+        );
+    }
+}
+```
+
+Return one row per resource, in the same order; any other number of rows fails the export. A chunk is at most the
+export's chunk size (`negotiation.chunk_size` for a full-query export, `->chunk()` on a fluent export), or 1000 for a
+negotiated resource or page. The rows of one chunk are held in memory together. The default JSON response and the
+tabular formats do not use it.
+
 ### Explicit exports
 
 When you want bytes on demand rather than over HTTP, build an export through the facade:

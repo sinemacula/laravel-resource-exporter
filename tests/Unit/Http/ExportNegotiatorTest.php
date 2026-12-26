@@ -19,8 +19,11 @@ use SineMacula\Exporter\Http\MediaTypeRegistry;
 use SineMacula\Exporter\Schema\Column;
 use SineMacula\Exporter\Schema\TabularSchema;
 use SineMacula\Exporter\Writers\CsvWriter;
+use SineMacula\Exporter\Writers\NdjsonWriter;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Tests\Support\ArraySource;
+use Tests\Support\Resources\BatchedUserResource;
 use Tests\Support\Resources\PlainUserResource;
 use Tests\Support\Schema\FlexibleSchema;
 
@@ -401,5 +404,75 @@ final class ExportNegotiatorTest extends TestCase
         $response = (new ExportNegotiator($registry))->streamExport(new ArraySource([['id' => 1]]), $schema, 'report', $request);
 
         self::assertSame('attachment; filename=export.csv', $response->headers->get('Content-Disposition'));
+    }
+
+    /**
+     * It streams resources through a hierarchical writer as a download, in
+     * batches of the given size.
+     *
+     * @return void
+     */
+    public function testStreamsResourcesAsADownload(): void
+    {
+        BatchedUserResource::record();
+
+        $completed = null;
+        $response  = (new ExportNegotiator)->streamResources(
+            new ArraySource([['id' => 1], ['id' => 2], ['id' => 3]]),
+            BatchedUserResource::class,
+            new NdjsonWriter,
+            'ndjson',
+            Request::create('/'),
+            static function (int $rows) use (&$completed): void {
+                $completed = $rows;
+            },
+            2,
+        );
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame('application/x-ndjson; charset=UTF-8', $response->headers->get('Content-Type'));
+        self::assertSame('attachment; filename=export.ndjson', $response->headers->get('Content-Disposition'));
+        self::assertSame('Accept', $response->headers->get('Vary'));
+        self::assertSame("{\"id\":1}\n{\"id\":2}\n{\"id\":3}\n", $this->bodyOf($response));
+        self::assertSame([[1, 2], [3]], BatchedUserResource::batches());
+        self::assertSame(3, $completed);
+    }
+
+    /**
+     * It streams nothing to a client the abort signal reports gone.
+     *
+     * @return void
+     */
+    public function testStreamsNoResourcesToAClientThatLeft(): void
+    {
+        BatchedUserResource::record();
+
+        $negotiator = new ExportNegotiator(abortSignal: static fn (): bool => true);
+        $response   = $negotiator->streamResources(new ArraySource([['id' => 1]]), BatchedUserResource::class, new NdjsonWriter, 'ndjson', Request::create('/'));
+
+        self::assertSame('', $this->bodyOf($response));
+        self::assertSame([], BatchedUserResource::batches());
+    }
+
+    /**
+     * Capture the body a streamed response sends.
+     *
+     * @param  \Symfony\Component\HttpFoundation\StreamedResponse  $response
+     * @return string
+     */
+    private function bodyOf(StreamedResponse $response): string
+    {
+        $body = '';
+
+        ob_start(static function (string $chunk) use (&$body): string {
+            $body .= $chunk;
+
+            return '';
+        });
+
+        $response->sendContent();
+        ob_end_clean();
+
+        return $body;
     }
 }

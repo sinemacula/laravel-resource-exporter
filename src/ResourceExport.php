@@ -315,8 +315,7 @@ final class ResourceExport
      */
     private function streamHierarchicalResponse(ExportNegotiator $negotiator, HierarchicalWriter $writer, string $format, Request $request): Response
     {
-        $auditor  = new ExportAuditor;
-        $resource = $this->resourceClass;
+        $auditor = new ExportAuditor;
 
         $this->guardAuthorizationDecision();
         $this->authorizeFullSet($auditor, $request);
@@ -325,15 +324,16 @@ final class ResourceExport
         $source = new QueryChunkSource($this->query, $this->chunkSize);
         $source->guardKeysetOrdering();
 
-        return $negotiator->streamHierarchical(
+        return $negotiator->streamResources(
             $source,
-            static fn (mixed $item): array => (new $resource($item))->resolve($request),
+            $this->resourceClass,
             $writer,
             $format,
             $request,
             function (int $rows) use ($auditor, $request, $format): void {
                 $this->complete($auditor, $request, null, $format, $rows);
             },
+            $this->chunkSize,
         );
     }
 

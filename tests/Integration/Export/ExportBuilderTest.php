@@ -28,6 +28,7 @@ use SineMacula\Exporter\Writers\Truncation;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Tests\Support\ExporterTestCase;
 use Tests\Support\Models\User;
+use Tests\Support\Resources\BatchedUserResource;
 use Tests\Support\Resources\PlainUserResource;
 use Tests\Support\Resources\UserResource;
 use Tests\Support\Schema\ActorAwareSchema;
@@ -259,6 +260,45 @@ final class ExportBuilderTest extends ExporterTestCase
 
         self::assertSame(2, $rows);
         self::assertSame(self::CSV_BODY, $contents);
+    }
+
+    /**
+     * It resolves a batching resource a chunk at a time.
+     *
+     * @return void
+     */
+    public function testHierarchicalExportResolvesRowsPerChunk(): void
+    {
+        BatchedUserResource::record();
+
+        $json = Exporter::collection(BatchedUserResource::collection([['id' => 1], ['id' => 2], ['id' => 3]]))->format('json')->chunk(2)->toString();
+
+        self::assertSame([['id' => 1], ['id' => 2], ['id' => 3]], json_decode($json, true));
+        self::assertSame([[1, 2], [3]], BatchedUserResource::batches());
+    }
+
+    /**
+     * It resolves no batch for a download whose client left while the batch was
+     * gathered.
+     *
+     * @return void
+     */
+    public function testDownloadResolvesNoBatchForAClientThatLeft(): void
+    {
+        BatchedUserResource::record();
+
+        $checks  = new \ArrayObject;
+        $builder = new ExportBuilder(BatchedUserResource::collection([['id' => 1], ['id' => 2], ['id' => 3]]), abortSignal: static function () use ($checks): bool {
+            $checks->append(true);
+
+            return count($checks) > 2;
+        });
+
+        $response = $builder->format('ndjson')->download('users.ndjson');
+
+        self::assertInstanceOf(StreamedResponse::class, $response);
+        self::assertSame('', $this->streamToString($response));
+        self::assertSame([], BatchedUserResource::batches());
     }
 
     /**
